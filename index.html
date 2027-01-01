@@ -286,6 +286,7 @@
         // Android Detection & Deduplication
         const isAndroid = /Android/i.test(navigator.userAgent);
         let lastFinalPhrase = "";
+        let androidToastShown = false;
 
         // Audio Visualizer Context
         let audioCtx = null;
@@ -405,7 +406,8 @@
                 startBufferLoop();
                 if (!isAndroid) {
                     startAudioVisualizer();
-                } else {
+                } else if (!androidToastShown) {
+                    androidToastShown = true;
                     showToast('Listening on Android (visualizer disabled to prevent mic conflict)');
                 }
             };
@@ -544,7 +546,7 @@
         }
 
         function startBufferLoop() {
-            stopBufferLoop();
+            if (intervalTimer) return;
             intervalTimer = setInterval(() => {
                 triggerInstantLocalNLP();
             }, 15000);
@@ -720,6 +722,7 @@
         function stopRecording() {
             isRecording = false;
             lastFinalPhrase = "";
+            androidToastShown = false;
             if (recognition) try { recognition.stop(); } catch(e) {}
             updateUIState(false);
             stopBufferLoop();
