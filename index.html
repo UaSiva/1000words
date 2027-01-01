@@ -283,6 +283,10 @@
         let lastProcessedText = "";
         let topicHistory = [];
 
+        // Android Detection & Deduplication
+        const isAndroid = /Android/i.test(navigator.userAgent);
+        let lastFinalPhrase = "";
+
         // Audio Visualizer Context
         let audioCtx = null;
         let analyser = null;
@@ -390,15 +394,20 @@
 
         function initSpeechRecognition() {
             recognition = new SpeechRecognition();
-            recognition.continuous = true;
-            recognition.interimResults = true;
+            recognition.continuous = !isAndroid;
+            recognition.interimResults = !isAndroid;
+            recognition.maxAlternatives = 1;
             recognition.lang = languageSelect.value;
 
             recognition.onstart = () => {
                 isRecording = true;
                 updateUIState(true);
                 startBufferLoop();
-                startAudioVisualizer();
+                if (!isAndroid) {
+                    startAudioVisualizer();
+                } else {
+                    showToast('Listening on Android (visualizer disabled to prevent mic conflict)');
+                }
             };
 
             recognition.onresult = (event) => {
@@ -408,6 +417,11 @@
                 for (let i = event.resultIndex; i < event.results.length; ++i) {
                     const textPart = event.results[i][0].transcript;
                     if (event.results[i].isFinal) {
+                        const trimmed = textPart.trim();
+                        if (isAndroid && trimmed && trimmed === lastFinalPhrase) {
+                            continue;
+                        }
+                        lastFinalPhrase = trimmed;
                         finalChunk += textPart + ' ';
                     } else {
                         interimChunk += textPart;
@@ -430,15 +444,24 @@
 
             recognition.onerror = (e) => {
                 console.warn('Speech recognition warning:', e.error);
-                if (e.error === 'not-allowed') {
+                if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
                     showToast('Microphone access was denied. Please check permissions.');
                     stopRecording();
+                } else if (e.error === 'no-speech' && isAndroid) {
+                    // Ignore harmless silence timeouts on Android; onend will restart
                 }
             };
 
             recognition.onend = () => {
                 if (isRecording) {
-                    try { recognition.start(); } catch(err) { stopRecording(); }
+                    setTimeout(() => {
+                        if (!isRecording) return;
+                        try {
+                            recognition.start();
+                        } catch (err) {
+                            console.warn('Restart error:', err);
+                        }
+                    }, isAndroid ? 250 : 0);
                 } else {
                     updateUIState(false);
                     stopBufferLoop();
@@ -486,6 +509,7 @@
             interimText.textContent = '';
             speechHistory = [];
             topicHistory = [];
+            lastFinalPhrase = "";
             topicsHistoryList.innerHTML = '';
             topicsHistoryList.appendChild(emptyHistoryMsg);
             emptyHistoryMsg.classList.remove('hidden');
@@ -695,6 +719,7 @@
 
         function stopRecording() {
             isRecording = false;
+            lastFinalPhrase = "";
             if (recognition) try { recognition.stop(); } catch(e) {}
             updateUIState(false);
             stopBufferLoop();
