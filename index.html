@@ -395,7 +395,8 @@
 
         function initSpeechRecognition() {
             recognition = new SpeechRecognition();
-            recognition.continuous = !isAndroid;
+            // recognition.continuous = !isAndroid;
+            recognition.continuous = true;
             recognition.interimResults = !isAndroid;
             recognition.maxAlternatives = 1;
             recognition.lang = languageSelect.value;
